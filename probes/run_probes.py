@@ -86,6 +86,35 @@ def c6():
     t = time.time(); audit_routes(app); dt = time.time() - t
     assert dt < 1.0, dt
 
+
+@check("CI 门禁按冲突码判定")
+def c7():
+    from flask.route_audit import audit_routes, gate
+    conflicts = audit_routes(build_app())["conflicts"]
+    hit = gate(conflicts, fail_on=("shadowed",))
+    assert set(hit) == {"failed", "matched"} and hit["failed"] is True
+    assert hit["matched"] == ["shadowed"], hit
+    ok = gate(conflicts, fail_on=())
+    assert ok["failed"] is False and ok["matched"] == []
+    assert gate([], fail_on=("shadowed",))["failed"] is False
+
+@check("路由对照表格式与稳定排序")
+def c8():
+    from flask.route_audit import audit_routes, route_table
+    app = build_app()
+    lines = route_table(app)
+    assert isinstance(lines, list) and all(isinstance(x, str) for x in lines)
+    assert len(lines) == len(audit_routes(app)["routes"])
+    assert lines == sorted(lines)
+    assert any("-> c" in l for l in lines), lines
+    assert all(l.count("->") == 1 for l in lines)
+    import time
+    app2 = build_app()
+    from werkzeug.routing import Rule
+    for i in range(300):
+        app2.url_map.add(Rule(f"/q{i}", endpoint=f"q{i}", methods=["GET"]))
+    t = time.time(); route_table(app2); assert time.time() - t < 0.5
+
 def main():
     ok = 0
     for name, fn in RESULTS:
